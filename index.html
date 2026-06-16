@@ -1,0 +1,738 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Fruit Ninja — Single File (ö.html)</title>
+<style>
+  :root{
+    --bg1:#0f1724;
+    --bg2:#10203a;
+    --accent:#ff6b6b;
+    --glass: rgba(255,255,255,0.06);
+    --panel: rgba(255,255,255,0.04);
+  }
+  html,body{height:100%; margin:0; font-family: "Segoe UI", Roboto, "Helvetica Neue", Arial; background: linear-gradient(180deg,var(--bg1),var(--bg2)); color:#fff; -webkit-font-smoothing:antialiased;}
+  #gameWrap{position:relative; width:100%; height:100vh; overflow:hidden; display:flex; align-items:center; justify-content:center;}
+  canvas{display:block; background:
+    radial-gradient(circle at 20% 10%, rgba(255,255,255,0.02), transparent 8%),
+    radial-gradient(circle at 80% 80%, rgba(255,255,255,0.015), transparent 10%),
+    linear-gradient(180deg, rgba(255,255,255,0.02), transparent 30%),
+    transparent;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.6);
+    border-radius:12px;
+  }
+  .ui{
+    position:absolute; left:12px; top:12px; display:flex; gap:12px; align-items:center;
+  }
+  .panel{
+    background:var(--panel); padding:8px 12px; border-radius:10px; backdrop-filter: blur(6px);
+    box-shadow: 0 2px 8px rgba(0,0,0,0.5); font-weight:600; font-size:16px;
+  }
+  .panel.small{font-size:14px;padding:6px 10px;}
+  #score{right:12px; left:auto; top:12px;}
+  .centerOverlay{
+    position:absolute; inset:0; display:flex; align-items:center; justify-content:center; pointer-events:none;
+  }
+  .menu{
+    pointer-events:auto;
+    width:360px; max-width:90%;
+    background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+    border-radius:14px; padding:20px; text-align:center; box-shadow: 0 12px 40px rgba(2,6,23,0.6);
+    border: 1px solid rgba(255,255,255,0.04);
+  }
+  h1{margin:0 0 8px 0; font-size:28px; letter-spacing:1px;}
+  .bigScore{font-size:36px; color:var(--accent); margin:6px 0 14px 0;}
+  .btn{
+    display:inline-block; margin:8px; padding:10px 18px; border-radius:10px; background: linear-gradient(180deg,#fff1, #0000);
+    border:1px solid rgba(255,255,255,0.06); color:#fff; cursor:pointer; font-weight:700;
+  }
+  .muted{opacity:0.8; font-weight:500; font-size:14px;}
+  .smallInput{padding:8px 10px; border-radius:8px; background:var(--glass); border:1px solid rgba(255,255,255,0.03); color:#fff;}
+  #footerNote{position:absolute; left:12px; bottom:12px; font-size:13px; opacity:0.8;}
+  /* stylized floating leaves */
+  .leaf{
+    position:absolute; width:120px; height:120px; pointer-events:none; opacity:0.06; transform:translate3d(0,0,0);
+    filter: hue-rotate(10deg) saturate(1.3);
+  }
+  @media (max-width:600px){ .menu{width:92%} h1{font-size:22px} .bigScore{font-size:28px} }
+</style>
+</head>
+<body>
+<div id="gameWrap">
+  <canvas id="c"></canvas>
+
+  <div class="ui" style="left:12px; top:12px;">
+    <div class="panel small" id="timer">Time: 60</div>
+  </div>
+  <div class="ui" id="score" style="right:12px; top:12px;">
+    <div class="panel small">Score: <span id="scoreVal">0</span></div>
+  </div>
+
+  <div id="footerNote">Tippe oder ziehe zum slicen • Bomben ⚫ vermeiden!</div>
+
+  <div class="centerOverlay" id="overlay">
+    <div class="menu" id="menu">
+      <h1>Fruit Ninja — Ö</h1>
+      <div class="bigScore">Stylized Single File</div>
+      <div class="muted">Richtiges Slicen, Effekte, schöne Symbole, Startmenü, Timer, Bomben</div>
+      <div style="margin-top:14px;">
+        <label class="muted">Zeit</label>
+        <select id="timeSelect" class="smallInput">
+          <option value="30">30s</option>
+          <option value="45">45s</option>
+          <option value="60" selected>60s</option>
+          <option value="90">90s</option>
+        </select>
+        &nbsp;
+        <label class="muted">Schwierigkeit</label>
+        <select id="diffSelect" class="smallInput">
+          <option value="easy">Einfach</option>
+          <option value="normal" selected>Normal</option>
+          <option value="hard">Schwer</option>
+        </select>
+      </div>
+      <div style="margin-top:16px;">
+        <button class="btn" id="startBtn">Spiel starten</button>
+        <button class="btn" id="howBtn">Anleitung</button>
+      </div>
+      <div style="margin-top:12px; font-size:13px; opacity:0.85">Made with canvas • Single file</div>
+    </div>
+  </div>
+
+  <!-- Game Over / Restart -->
+  <div class="centerOverlay" id="gameOverOverlay" style="display:none; pointer-events:auto;">
+    <div class="menu" id="gameOverMenu">
+      <h1>Game Over</h1>
+      <div class="bigScore" id="finalScore">0</div>
+      <div class="muted" id="finalText">Zeit abgelaufen</div>
+      <div style="margin-top:12px;">
+        <button class="btn" id="restartBtn">Nochmal</button>
+        <button class="btn" id="menuBtn">Zum Menü</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- simple decorative leaf SVGs (low-opacity) -->
+  <svg class="leaf" style="left:8%; top:6%;" viewBox="0 0 200 200">
+    <defs>
+      <linearGradient id="g1" x1="0" x2="1"><stop offset="0" stop-color="#7ee787"/><stop offset="1" stop-color="#2bb3ff"/></linearGradient>
+    </defs>
+    <path d="M10 120 C60 10,140 10,190 120 C120 140,80 160,10 120Z" fill="url(#g1)"/>
+  </svg>
+  <svg class="leaf" style="right:6%; bottom:8%;" viewBox="0 0 200 200">
+    <path d="M190 80 C140 10,60 10,10 80 C40 100,90 140,190 80Z" fill="#ffb26b"/>
+  </svg>
+</div>
+
+<script>
+/* Fruit Ninja Single File — sliced halves version
+   - Früchte teilen sich nun in zwei echte Hälften entlang der Schnittlinie.
+   - Jede Hälfte ist ein eigenes Objekt mit eigener Physik und Rotation.
+   - Pointer-Positionen werden relativ zum Canvas erfasst (korrekte Geometrie).
+*/
+
+// Canvas setup with DPR scaling
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d', {alpha:true});
+let DPR = Math.max(1, window.devicePixelRatio || 1);
+
+function resize() {
+  const rect = canvas.getBoundingClientRect();
+  canvas.width = Math.floor(window.innerWidth * DPR * 0.98);
+  canvas.height = Math.floor(window.innerHeight * DPR * 0.88);
+  canvas.style.width = Math.floor(window.innerWidth * 0.98) + 'px';
+  canvas.style.height = Math.floor(window.innerHeight * 0.88) + 'px';
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+}
+window.addEventListener('resize', resize);
+resize();
+
+// Game state
+let running = false;
+let fruits = [];
+let particles = [];
+let shards = [];   // small shard particles (existing)
+let halves = [];   // sliced fruit halves (new)
+let spawnTimer = 0;
+let spawnInterval = 800;
+let gravity = 0.35;
+let lastTime = 0;
+let score = 0;
+let timeLeft = 60;
+let timerIntervalId = null;
+let pointerDown = false;
+let pointerTrail = [];
+let difficulty = 'normal';
+let fruitTypes = [
+  {emoji:'🍎', color1:'#ff6b6b', color2:'#ffb3b3', points:10},
+  {emoji:'🍊', color1:'#ff9f43', color2:'#ffd8a8', points:12},
+  {emoji:'🍋', color1:'#ffd43b', color2:'#fff0a0', points:11},
+  {emoji:'🍉', color1:'#12c2e9', color2:'#c471ed', points:16},
+  {emoji:'🥭', color1:'#ffb86b', color2:'#ffc9a8', points:14},
+  {emoji:'🍇', color1:'#8e44ad', color2:'#c39bd3', points:13},
+];
+
+// Bomb type
+const BOMB = {emoji:'💣', color1:'#333', color2:'#000', points:0};
+
+// utilities
+function rand(min, max){ return Math.random()*(max-min)+min; }
+function randInt(min,max){ return Math.floor(rand(min,max+1)); }
+function choose(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
+
+// spawn fruit or bomb
+function spawn() {
+  const w = canvas.clientWidth;
+  const chanceBomb = difficulty==='hard' ? 0.12 : difficulty==='normal' ? 0.08 : 0.04;
+  const isBomb = Math.random() < chanceBomb;
+  const type = isBomb ? BOMB : choose(fruitTypes);
+  const x = rand(40, w-40);
+  const y = canvas.clientHeight + 20;
+  const vx = rand(-3,3);
+  const vy = rand(-14, -9) * (difficulty==='easy'?0.9:1);
+  const r = rand(24, 40);
+  fruits.push({x,y,vx,vy,r,type,hit:false,rot:0,rotSpeed:rand(-0.05,0.05)});
+}
+
+// input handling (pointer events for mouse+touch) — store coords relative to canvas
+canvas.style.touchAction = 'none';
+function addPointerPoint(e){
+  const rect = canvas.getBoundingClientRect();
+  const x = (e.clientX - rect.left);
+  const y = (e.clientY - rect.top);
+  pointerTrail.push({x, y, t:Date.now()});
+}
+canvas.addEventListener('pointerdown', (e) => {
+  pointerDown = true;
+  pointerTrail = [];
+  addPointerPoint(e);
+});
+window.addEventListener('pointerup', () => {
+  pointerDown = false;
+  setTimeout(()=>pointerTrail = [], 60);
+});
+canvas.addEventListener('pointermove', (e) => {
+  if(!pointerDown) return;
+  addPointerPoint(e);
+  if(pointerTrail.length>16) pointerTrail.shift();
+});
+
+// intersection helpers
+function segmentIntersectsCircle(p1, p2, cx, cy, r) {
+  // translate
+  let x1 = p1.x - cx, y1 = p1.y - cy;
+  let x2 = p2.x - cx, y2 = p2.y - cy;
+  let dx = x2-x1, dy = y2-y1;
+  let a = dx*dx + dy*dy;
+  let b = 2*(x1*dx + y1*dy);
+  let c = x1*x1 + y1*y1 - r*r;
+  if (a === 0) return false;
+  let disc = b*b - 4*a*c;
+  if (disc < 0) return false;
+  let t1 = (-b - Math.sqrt(disc)) / (2*a);
+  let t2 = (-b + Math.sqrt(disc)) / (2*a);
+  return (t1 >= 0 && t1 <= 1) || (t2 >= 0 && t2 <= 1);
+}
+
+// computes intersection points of infinite line (p1->p2) with circle (cx,cy,r)
+// returns null if no intersection, else {ix1,iy1, ix2,iy2, a1, a2} (angles a1,a2 relative to center)
+function lineCircleIntersections(p1, p2, cx, cy, r) {
+  // parametric line: p = p1 + t*(d), t in R
+  const dx = p2.x - p1.x;
+  const dy = p2.y - p1.y;
+  const fx = p1.x - cx;
+  const fy = p1.y - cy;
+  const a = dx*dx + dy*dy;
+  const b = 2*(fx*dx + fy*dy);
+  const c = fx*fx + fy*fy - r*r;
+  const disc = b*b - 4*a*c;
+  if (disc < 0) return null;
+  const sq = Math.sqrt(disc);
+  const t1 = (-b - sq) / (2*a);
+  const t2 = (-b + sq) / (2*a);
+  const ix1 = p1.x + dx * t1;
+  const iy1 = p1.y + dy * t1;
+  const ix2 = p1.x + dx * t2;
+  const iy2 = p1.y + dy * t2;
+  const a1 = Math.atan2(iy1 - cy, ix1 - cx);
+  const a2 = Math.atan2(iy2 - cy, ix2 - cx);
+  return {ix1,iy1,ix2,iy2,a1,a2, t1, t2};
+}
+
+// normalize angle to -PI..PI
+function normAngle(a){
+  while(a <= -Math.PI) a += Math.PI*2;
+  while(a > Math.PI) a -= Math.PI*2;
+  return a;
+}
+function angleDiff(a,b){
+  let d = b - a;
+  while(d <= -Math.PI) d += Math.PI*2;
+  while(d > Math.PI) d -= Math.PI*2;
+  return d;
+}
+
+// audio: simple slice sound & bomb sound
+let audioCtx = null;
+function ensureAudio() {
+  if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+}
+function playSliceSound() {
+  try{
+    ensureAudio();
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(800 + Math.random()*200, audioCtx.currentTime);
+    g.gain.setValueAtTime(0.0001, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.08, audioCtx.currentTime+0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime+0.25);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime+0.26);
+  }catch(e){}
+}
+function playBombSound(){
+  try{
+    ensureAudio();
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(140, audioCtx.currentTime);
+    g.gain.setValueAtTime(0.0001, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.18, audioCtx.currentTime+0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime+0.6);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime+0.65);
+  }catch(e){}
+}
+
+// create slice halves
+function createHalvesFromSlice(f, p1, p2) {
+  // compute intersections on infinite line
+  const inter = lineCircleIntersections(p1, p2, f.x, f.y, f.r);
+  if (!inter) {
+    // fallback: fallback to shards if numerical issue
+    for (let i=0;i<8;i++){
+      shards.push({
+        x: f.x, y: f.y,
+        vx: rand(-3,3)+f.vx,
+        vy: rand(-6,0)+f.vy*0.2,
+        r: rand(3,7), life:rand(30,80),
+        color: Math.random()<0.5?f.type.color1:f.type.color2
+      });
+    }
+    return;
+  }
+
+  // angles at intersections
+  let a1 = inter.a1, a2 = inter.a2;
+  // ensure consistent ordering
+  a1 = normAngle(a1); a2 = normAngle(a2);
+  // half A: arc from a1 -> a2 (shorter arc)
+  let d = angleDiff(a1, a2); // signed
+  // choose arcs so halves are complementary
+  let ha = {start: a1, end: a2};
+  let hb = {start: a2, end: a1 + Math.sign(d)*2*Math.PI}; // ensure other direction
+
+  // define slice normal for velocity push (perpendicular to slice direction)
+  const sx = p2.x - p1.x, sy = p2.y - p1.y;
+  let snx = -sy, sny = sx;
+  const len = Math.sqrt(snx*snx + sny*sny) || 1;
+  snx /= len; sny /= len;
+  const push = Math.min(6, Math.max(2, f.r / 8));
+
+  // produce two halves
+  const baseVX = f.vx, baseVY = f.vy;
+  const common = {r:f.r, color1:f.type.color1, color2:f.type.color2};
+  // half 1: push along normal
+  halves.push({
+    x: f.x, y: f.y,
+    vx: baseVX + snx * push + rand(-1,1),
+    vy: baseVY + sny * push + rand(-2,2),
+    rot: f.rot,
+    rotSpeed: f.rotSpeed + rand(-0.2,0.2),
+    r: f.r,
+    color1: common.color1, color2: common.color2,
+    startAngle: ha.start,
+    endAngle: ha.end,
+    life: 200
+  });
+  // half 2: push opposite normal
+  halves.push({
+    x: f.x, y: f.y,
+    vx: baseVX - snx * push + rand(-1,1),
+    vy: baseVY - sny * push + rand(-2,2),
+    rot: f.rot,
+    rotSpeed: f.rotSpeed + rand(-0.2,0.2),
+    r: f.r,
+    color1: common.color1, color2: common.color2,
+    startAngle: hb.start,
+    endAngle: hb.end,
+    life: 200
+  });
+
+  // juice particles
+  for (let i=0;i<14;i++){
+    particles.push({
+      x: f.x + rand(-6,6),
+      y: f.y + rand(-6,6),
+      vx: rand(-3,3) + f.vx,
+      vy: rand(-6,-1) + f.vy*0.2,
+      r: rand(3,7),
+      life: rand(30,80),
+      color: rand(0,1) < 0.5 ? f.type.color1 : f.type.color2,
+    });
+  }
+
+  // small shards for extra visual
+  for (let i=0;i<6;i++){
+    shards.push({
+      x: f.x, y: f.y,
+      vx: rand(-3,3)+f.vx,
+      vy: rand(-6,1)+f.vy*0.2,
+      r: rand(3,8), life: rand(30,80),
+      color: Math.random()<0.5?f.type.color1:f.type.color2
+    });
+  }
+}
+
+// when fruit is sliced
+function onFruitSliced(f, p1, p2) {
+  if (f._slicing) return;
+  f._slicing = true;
+  if (f.type === BOMB) {
+    playBombSound();
+    endGame('Bomb getroffen!');
+    return;
+  }
+  playSliceSound();
+  score += f.type.points;
+  document.getElementById('scoreVal').textContent = score;
+
+  // create halves along slice
+  createHalvesFromSlice(f, p1, p2);
+
+  // mark for removal (we'll remove from fruits in the update loop)
+  f.hit = true;
+}
+
+// main loop
+function loop(ts){
+  if(!lastTime) lastTime = ts;
+  const dt = Math.min(40, ts - lastTime);
+  lastTime = ts;
+  update(dt);
+  render();
+  if(running) requestAnimationFrame(loop);
+}
+
+function update(dt) {
+  // spawn
+  spawnTimer += dt;
+  if (spawnTimer > spawnInterval) {
+    spawnTimer = 0;
+    const howMany = difficulty==='hard' ? (Math.random()<0.4?2:1) : (difficulty==='normal'?1: (Math.random()<0.1?2:1));
+    for (let i=0;i<howMany;i++) spawn();
+  }
+
+  // fruits physics
+  for (let i=fruits.length-1;i>=0;i--){
+    let f = fruits[i];
+    f.vy += gravity * (difficulty==='easy'?0.9:1);
+    f.x += f.vx;
+    f.y += f.vy;
+    f.rot += f.rotSpeed;
+    // remove offscreen
+    if (f.y - f.r > canvas.clientHeight + 60) {
+      fruits.splice(i,1);
+      continue;
+    }
+    // slicing detection
+    if(!f.hit && pointerTrail.length >= 2){
+      for (let t=pointerTrail.length-1;t>0;t--){
+        const p1 = pointerTrail[t];
+        const p2 = pointerTrail[t-1];
+        if (segmentIntersectsCircle(p1, p2, f.x, f.y, f.r)) {
+          onFruitSliced(f, p1, p2);
+          break;
+        }
+      }
+    }
+    // if hit => remove (we created halves already)
+    if (f.hit) {
+      fruits.splice(i,1);
+    }
+  }
+
+  // update halves (sliced pieces)
+  for (let i=halves.length-1;i>=0;i--){
+    const h = halves[i];
+    h.vy += gravity*0.45;
+    h.x += h.vx;
+    h.y += h.vy;
+    h.rot += h.rotSpeed;
+    h.life -= 1;
+    // remove when offscreen or life ended
+    if (h.y - h.r > canvas.clientHeight + 100 || h.x + h.r < -50 || h.x - h.r > canvas.clientWidth + 50 || h.life <= 0){
+      halves.splice(i,1);
+    }
+  }
+
+  // update shards
+  for (let i=shards.length-1;i>=0;i--){
+    let p = shards[i];
+    p.vy += gravity*0.08;
+    p.x += p.vx; p.y += p.vy;
+    p.life--;
+    p.r *= 0.996;
+    if (p.life <= 0) shards.splice(i,1);
+  }
+
+  // particles
+  for (let i=particles.length-1;i>=0;i--){
+    let p = particles[i];
+    p.vy += gravity*0.08;
+    p.x += p.vx; p.y += p.vy;
+    p.life--;
+    p.r *= 0.996;
+    if (p.life <= 0) particles.splice(i,1);
+  }
+
+  // trail slices - fade
+  if(pointerTrail.length){
+    pointerTrail = pointerTrail.filter(pt => Date.now()-pt.t < 150);
+  }
+
+  // timer check handled by interval
+}
+
+// render
+function render(){
+  const w = canvas.clientWidth;
+  const h = canvas.clientHeight;
+  ctx.clearRect(0,0,w,h);
+
+  // subtle gradient background inside canvas
+  const g = ctx.createLinearGradient(0,0,0,h);
+  g.addColorStop(0, 'rgba(255,255,255,0.02)');
+  g.addColorStop(1, 'rgba(0,0,0,0.06)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0,0,w,h);
+
+  // particles (juice)
+  for (let p of particles){
+    ctx.beginPath();
+    ctx.fillStyle = p.color;
+    ctx.globalAlpha = Math.max(0, p.life/80);
+    ctx.arc(p.x, p.y, Math.max(1,p.r), 0, Math.PI*2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
+  // shards
+  for (let p of shards){
+    ctx.beginPath();
+    ctx.fillStyle = p.color;
+    ctx.globalAlpha = Math.max(0, p.life/90);
+    ctx.arc(p.x, p.y, Math.max(1,p.r), 0, Math.PI*2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
+  // halves (sliced fruit halves)
+  for (let h of halves){
+    ctx.save();
+    ctx.translate(h.x, h.y);
+    ctx.rotate(h.rot);
+
+    // gradient for half
+    const hg = ctx.createLinearGradient(-h.r, -h.r, h.r, h.r);
+    hg.addColorStop(0, h.color1);
+    hg.addColorStop(1, h.color2);
+    ctx.fillStyle = hg;
+
+    // draw sector (arc from startAngle to endAngle)
+    ctx.beginPath();
+    // move to first intersection point
+    const sx = Math.cos(h.startAngle) * h.r;
+    const sy = Math.sin(h.startAngle) * h.r;
+    ctx.moveTo(sx, sy);
+    // arc to end
+    ctx.arc(0,0,h.r, h.startAngle, h.endAngle, false);
+    // close back along chord
+    ctx.closePath();
+    ctx.fill();
+
+    // inner shine
+    ctx.globalAlpha = 0.12;
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    // a small ellipse highlight (transformed by rotation)
+    ctx.ellipse(-h.r*0.35, -h.r*0.6, h.r*0.28, h.r*0.12, 0, 0, Math.PI*2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+
+    // emoji fragment: draw full emoji but clip to half shape so it appears sliced
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.arc(0,0,h.r, h.startAngle, h.endAngle, false);
+    ctx.closePath();
+    ctx.clip();
+    ctx.font = Math.round(h.r*1.05)+'px serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#111';
+    ctx.fillText('' + (h.color1===BOMB?.emoji:''), 0, 0); // fallback no emoji here
+    ctx.restore();
+
+    // subtle edge (the cut)
+    ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.arc(0,0,h.r, h.startAngle, h.endAngle, false);
+    ctx.closePath();
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  // fruits (uncut)
+  for (let f of fruits){
+    ctx.save();
+    ctx.translate(f.x, f.y);
+    ctx.rotate(f.rot);
+    // outer glow
+    ctx.beginPath();
+    let rg = ctx.createRadialGradient(-f.r*0.3, -f.r*0.3, f.r*0.1, 0,0,f.r*1.2);
+    rg.addColorStop(0, (f.type===BOMB?'#fff6':'#fff6'));
+    rg.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = rg;
+    ctx.globalAlpha = 0.09; ctx.fillRect(-f.r*1.6, -f.r*1.6, f.r*3.2, f.r*3.2); ctx.globalAlpha = 1;
+
+    // fruit body
+    const fg = ctx.createLinearGradient(-f.r, -f.r, f.r, f.r);
+    fg.addColorStop(0, f.type.color1);
+    fg.addColorStop(1, f.type.color2);
+    ctx.fillStyle = fg;
+    ctx.beginPath();
+    ctx.ellipse(0,0,f.r*1.15,f.r,0,0,Math.PI*2);
+    ctx.fill();
+
+    // inner shine
+    ctx.fillStyle = 'rgba(255,255,255,0.18)';
+    ctx.beginPath(); ctx.ellipse(-f.r*0.4, -f.r*0.6, f.r*0.35, f.r*0.18, 0,0,Math.PI*2); ctx.fill();
+
+    // emoji symbol (center)
+    ctx.font = Math.round(f.r*1.1)+'px serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = (f.type===BOMB? '#111' : '#111');
+    ctx.fillText(f.type.emoji, 0, 0);
+
+    // small shadow
+    ctx.globalAlpha = 0.12;
+    ctx.fillStyle = '#000';
+    ctx.beginPath(); ctx.ellipse(0, f.r*0.9, f.r*1.1, f.r*0.25, 0,0,Math.PI*2); ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+
+  // trailing slice line
+  if(pointerTrail.length>=2){
+    ctx.lineJoin = ctx.lineCap = 'round';
+    for (let i=pointerTrail.length-1;i>0;i--){
+      const p1 = pointerTrail[i];
+      const p2 = pointerTrail[i-1];
+      const alpha = (i/pointerTrail.length);
+      ctx.strokeStyle = `rgba(255,255,255,${0.18*alpha})`;
+      ctx.lineWidth = 18 * alpha;
+      ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+    }
+    // inner bright
+    for (let i=pointerTrail.length-1;i>0;i--){
+      const p1 = pointerTrail[i];
+      const p2 = pointerTrail[i-1];
+      const alpha = (i/pointerTrail.length);
+      ctx.strokeStyle = `rgba(255,255,255,${0.55*alpha})`;
+      ctx.lineWidth = 4 * alpha;
+      ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+    }
+  }
+
+  // optionally draw HUD / vignette
+  const vignette = ctx.createRadialGradient(w/2,h/3, w*0.5, w/2,h/2, Math.max(w,h));
+  vignette.addColorStop(0, 'rgba(0,0,0,0)');
+  vignette.addColorStop(1, 'rgba(0,0,0,0.18)');
+  ctx.fillStyle = vignette;
+  ctx.fillRect(0,0,w,h);
+}
+
+// timer functions
+function startTimer(duration) {
+  timeLeft = duration;
+  document.getElementById('timer').textContent = 'Time: ' + timeLeft;
+  if (timerIntervalId) clearInterval(timerIntervalId);
+  timerIntervalId = setInterval(()=>{
+    timeLeft--;
+    document.getElementById('timer').textContent = 'Time: ' + timeLeft;
+    if (timeLeft <= 0){
+      clearInterval(timerIntervalId);
+      endGame('Zeit abgelaufen');
+    }
+  },1000);
+}
+
+// game control
+function startGame(opt) {
+  // reset
+  fruits = []; particles = []; shards = []; halves = []; pointerTrail = [];
+  score = 0; document.getElementById('scoreVal').textContent = score;
+  difficulty = opt.difficulty || 'normal';
+  spawnInterval = difficulty==='hard' ? 600 : difficulty==='normal' ? 800 : 1000;
+  gravity = difficulty==='hard' ? 0.42 : difficulty==='easy' ? 0.3 : 0.35;
+  running = true;
+  document.getElementById('overlay').style.display = 'none';
+  document.getElementById('gameOverOverlay').style.display = 'none';
+  lastTime = 0;
+  startTimer(opt.time || 60);
+  requestAnimationFrame(loop);
+}
+
+function endGame(reason) {
+  running = false;
+  if (timerIntervalId) clearInterval(timerIntervalId);
+  document.getElementById('finalScore').textContent = score;
+  document.getElementById('finalText').textContent = reason;
+  document.getElementById('gameOverOverlay').style.display = 'flex';
+}
+
+// wiring UI buttons
+document.getElementById('startBtn').addEventListener('click', ()=>{
+  const t = parseInt(document.getElementById('timeSelect').value,10);
+  const d = document.getElementById('diffSelect').value;
+  startGame({time:t, difficulty:d});
+});
+document.getElementById('restartBtn').addEventListener('click', ()=>{
+  const t = parseInt(document.getElementById('timeSelect').value,10);
+  const d = document.getElementById('diffSelect').value;
+  startGame({time:t, difficulty:d});
+});
+document.getElementById('menuBtn').addEventListener('click', ()=>{
+  document.getElementById('overlay').style.display = 'flex';
+  document.getElementById('gameOverOverlay').style.display = 'none';
+});
+document.getElementById('howBtn').addEventListener('click', ()=>{
+  alert('Tippe und ziehe mit Maus oder Finger über die Früchte. Schneide Bomben NICHT an — sonst ist das Spiel vorbei! Zeit läuft runter; je mehr Punkte, desto besser.');
+});
+
+// initial small demo spawn / idle animation
+(function idleAnim(){
+  spawn(); setTimeout(idleAnim, 900 + Math.random()*800);
+})();
+
+</script>
+</body>
+</html>
